@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  SALES_AGENT
+}
+
+enum CampaignSource {
+  META_ADS
+  GOOGLE_ADS
+  ORGANIC
+  REFERRAL
+  WHATSAPP
+}
+
+enum Stage {
+  NEW
+  CONTACTED
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum LeadEventType {
+  EMAIL_OPEN
+  FORM_SUBMIT
+  QUOTE_REQUEST
+  MEETING_BOOKED
+  REPLY
+  LEAD_CREATED
+  STAGE_CHANGED
+  EMAIL_SENT
+  WELCOME_EMAIL
+  CONVERSION
+}
+
+model User {
+  id            String            @id @default(uuid())
+  email         String            @unique
+  fullName      String            @map("full_name")
+  passwordHash  String            @map("password_hash")
+  role          Role              @default(SALES_AGENT)
+  createdAt     DateTime          @default(now()) @map("created_at")
+  leads         Lead[]
+  refreshTokens RefreshToken[]
+  stageChanges  StageTransition[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique @map("token_hash")
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Lead {
+  id                String            @id @default(uuid())
+  fullName          String            @map("full_name")
+  email             String            @unique
+  phone             String?
+  company           String?
+  campaignSource    CampaignSource    @map("campaign_source")
+  budgetEstimated   Decimal           @default(0) @map("budget_estimated") @db.Decimal(14, 2)
+  stage             Stage             @default(NEW)
+  leadScore         Int               @default(0) @map("lead_score")
+  assignedToId      String?           @map("assigned_to_id")
+  notes             String?
+  lastInteractionAt DateTime?         @map("last_interaction_at")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+  assignedTo        User?             @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  events            LeadEvent[]
+  transitions       StageTransition[]
+
+  @@index([stage])
+  @@index([campaignSource])
+  @@index([leadScore])
+  @@index([assignedToId])
+  @@index([createdAt])
+  @@map("leads")
+}
+
+model LeadEvent {
+  id          String        @id @default(uuid())
+  leadId      String        @map("lead_id")
+  type        LeadEventType
+  description String
+  points      Int           @default(0)
+  scoreAfter  Int           @map("score_after")
+  dedupeKey   String?       @unique @map("dedupe_key")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  lead        Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, createdAt])
+  @@map("lead_events")
+}
+
+model StageTransition {
+  id          String   @id @default(uuid())
+  leadId      String   @map("lead_id")
+  fromStage   Stage    @map("from_stage")
+  toStage     Stage    @map("to_stage")
+  changedById String?  @map("changed_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  changedBy   User?    @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([leadId])
+  @@map("stage_transitions")
+}
